@@ -37,5 +37,6 @@ windows-registry = "0.6.1"
 windows-sys = { version = "0.61.2", features = ["Win32_Graphics_Dwm"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+glib = "0.18"
 zbus = { version = "5.19", default-features = false, features = ["tokio"] }
 futures-util = "0.3"

@@ -30,6 +30,7 @@ const open = ref(false)
 const step = ref<'sources' | 'review' | 'results'>('sources')
 const submissionError = ref('')
 const preparing = ref(false)
+const choosingFiles = ref(false)
 const busy = computed(() => props.pending || preparing.value)
 const submittedSources = ref<SingleSource[]>([])
 const waitingSources = ref<{ urls: string[], files: File[] }>({ urls: [], files: [] })
@@ -181,8 +182,32 @@ const close = () => {
   }
 }
 
-const chooseFiles = () => {
-  fileInput.value?.click()
+const chooseFiles = async () => {
+  if (!('__TAURI_INTERNALS__' in window)) {
+    fileInput.value?.click()
+    return
+  }
+
+  if (choosingFiles.value) return
+  choosingFiles.value = true
+  submissionError.value = ''
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    const files = await invoke<AddTorrentFile[]>('choose_torrent_files')
+    if (!open.value || step.value !== 'sources') return
+    addFiles(files.map(({ name, base64Content }) => {
+      const bytes = Uint8Array.from(atob(base64Content), byte => byte.charCodeAt(0))
+      return new File([bytes], name, { type: 'application/x-bittorrent' })
+    }))
+  }
+  catch (error) {
+    if (open.value && step.value === 'sources') {
+      submissionError.value = `Could not choose torrent files: ${String(error)}`
+    }
+  }
+  finally {
+    choosingFiles.value = false
+  }
 }
 
 const onFilesChosen = (event: Event) => {
@@ -404,7 +429,7 @@ defineExpose({ openWith, close, showOutcome })
               variant="outline"
               size="sm"
               aria-label="Choose torrent files"
-              :disabled="busy"
+              :disabled="busy || choosingFiles"
               @click="chooseFiles"
             />
             <ul v-if="chosenFiles.length" class="space-y-1">

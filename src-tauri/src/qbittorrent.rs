@@ -97,11 +97,49 @@ pub struct AddTorrentsInput {
     file_priorities: Option<Vec<u32>>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddTorrentFile {
     name: String,
     base64_content: String,
+}
+
+#[tauri::command]
+pub async fn choose_torrent_files(window: tauri::Window) -> Result<Vec<AddTorrentFile>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dialog = window
+            .dialog()
+            .file()
+            .set_title("Choose .torrent files")
+            .add_filter("Torrent files", &["torrent"]);
+        if cfg!(any(windows, target_os = "macos")) {
+            dialog = dialog.set_parent(&window);
+        }
+
+        dialog
+            .blocking_pick_files()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|path| {
+                let path = path.into_path().map_err(|error| error.to_string())?;
+                let name = path
+                    .file_name()
+                    .ok_or("The selected file has no name.")?
+                    .to_string_lossy()
+                    .into_owned();
+                let content = std::fs::read(&path)
+                    .map_err(|error| format!("Could not read {name}: {error}"))?;
+                Ok(AddTorrentFile {
+                    name,
+                    base64_content: BASE64_STANDARD.encode(content),
+                })
+            })
+            .collect()
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

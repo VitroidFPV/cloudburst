@@ -10,6 +10,21 @@ mod window_appearance;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    {
+        // GTK uses the program name as its Wayland app ID. Tauri names the
+        // bundled desktop entry after the product, including for dev builds.
+        if let Some(name) = context.config().product_name.as_deref() {
+            glib::set_prgname(Some(name));
+        }
+        // Ask GTK's native chooser to use the desktop's file chooser portal.
+        // Set this before GTK initializes so it sees the default on first use.
+        if let Err(error) = glib::setenv("GTK_USE_PORTAL", "1", false) {
+            eprintln!("failed to enable the desktop file chooser portal: {error}");
+        }
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             // The deep-link feature on this plugin forwards the new instance's
@@ -60,6 +75,7 @@ pub fn run() {
             qbittorrent::set_torrents_paused,
             qbittorrent::remove_torrents,
             qbittorrent::add_torrents,
+            qbittorrent::choose_torrent_files,
             qbittorrent::fetch_default_save_path,
             qbittorrent::parse_torrent_metadata,
             qbittorrent::fetch_torrent_metadata,
@@ -80,6 +96,6 @@ pub fn run() {
             window_appearance::set_window_caption_color,
             system_colors::system_colors
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
